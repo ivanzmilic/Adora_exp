@@ -1,0 +1,28 @@
+# Adora on an NVIDIA GPU (Linux x86_64, driver for CUDA 12, >= 525). JAX brings its own CUDA libraries.
+#
+#   conda env create -f environment-gpu.yml      # creates `adora-gpu`, also installs adora_synth (editable, from this folder)
+#   conda activate adora-gpu
+#
+# The same code also runs on the CPU in this environment (JAX_PLATFORMS=cpu, or automatically when no GPU is visible).
+
+name: adora-gpu
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      # synthesis (adora_synth and the examples)
+      - jax[cuda12]==0.7.1
+      - numpy==2.3.5
+      - scipy==1.18.1
+      - matplotlib==3.11.1
+      - tqdm==4.70.0
+      # the original Adora scripts (lineop.py, iterate*.py, ...) and tools/make_data.py
+      - jax_dataclasses==1.6.3
+      - optax==0.2.5
+      - jaxopt==0.8.5
+      - interpax==0.3.10
+      - astropy==8.0.1
+      - lightweaver==0.16.1
+      - -e .

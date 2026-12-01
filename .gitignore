@@ -9,3 +9,7 @@ __pycache__/
 *.synctex.gz
 # personal scratch
 notes.txt
+# adora_synth
+*.egg-info/
+*.npy
+examples/*.png

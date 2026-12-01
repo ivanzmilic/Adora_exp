@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "adora_synth"
+version = "0.1.0"
+description = "Differentiable LTE polarized line synthesis in JAX (1.5D, any mu for MURaM cubes)"
+requires-python = ">=3.10"
+dependencies = ["jax>=0.7", "numpy", "scipy"]
+
+[project.optional-dependencies]
+examples = ["matplotlib", "tqdm"]
+
+[tool.setuptools]
+packages = ["adora_synth"]
+
+[tool.setuptools.package-data]
+adora_synth = ["data/*.npz"]
