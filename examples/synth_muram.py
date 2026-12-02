@@ -2,12 +2,14 @@
 Simple python script that calculates the Stokes spectra of a few photospheric lines for a patch of a MURaM snapshot,
 column by column (1.5D), for a chosen wavelength grid and viewing angle mu = cos(theta).
 
+Usage:
     python synth_muram.py <snapshot folder> <iteration> <output.npy> [mu] [phi in degrees]
     e.g. python synth_muram.py /dat/milic/3D/3D_full_subdomain 0 stokes.npy           (disk centre, mu = 1)
          python synth_muram.py /dat/milic/3D/3D_full_subdomain 0 stokes_mu05.npy 0.5  (mu = 0.5)
 
 It runs on a GPU if JAX sees one, otherwise on the CPU. On a shared machine, pick one free GPU before starting:
     export CUDA_VISIBLE_DEVICES=1 XLA_PYTHON_CLIENT_PREALLOCATE=false
+
 The output is float32 (n_x, n_y, 4, n_lambda) in kW m^-2 nm^-1 sr^-1, plus a quick-look figure <output>.png.
 Coordinates: x and y are horizontal, z is vertical (up). The reader transposes the MURaM cube to this notation:
 x = MURaM y, y = MURaM z, z = MURaM x.
@@ -47,22 +49,26 @@ PHI = np.radians(float(sys.argv[5])) if len(sys.argv) > 5 else 0.0
 LINELIST = "fe_6301_6302_mihi.linelist"
 WAVES_AIR = np.arange(630.10, 630.30, 0.001)
 
-# Which part of the snapshot we synthesize. A GPU does a 256 x 256 patch in about a minute; a CPU is ~75x slower, so
-# there we take every 4th column of the same patch (16x fewer columns, a few minutes). The batch is the number of
-# columns computed at once: 128 needs ~8 GB on the GPU; on the CPU a smaller one is just as fast and saves memory.
+# Which part of the snapshot we synthesize. 
+# For a reference: KIS H100 GPU does a 256 x 256 patch in about a minute;
+# A single CPU is ~75x slower, so choose size accordingly BUT you might also use multiple CPUS 
+# The batch is the number of columns computed at once: 128 needs ~8 GB on the GPU; 
+# On the CPU a smaller one is just as fast and saves memory.
+
 on_gpu = jax.default_backend() == "gpu"
-step = 1 if on_gpu else 4
-batch = 128 if on_gpu else 16
+step = 1
+
+batch = 16 # Just to be safe
 
 XS = slice(0, 256, step)          # x range of the patch
 YS = slice(0, 256, step)          # y range of the patch
 ZS = slice(None)                  # Vertical (z) range. All layers for 3D_full_subdomain; for deep cubes crop to the layers
-                                  # from log tau_500 ~ 2 to the top of the line formation (plage cube: slice(660, 1000))
+                                  # that you want (look manually where log tau = 0 in continuum is and choose accordingly))
 
 # LOADING THE MURaM CUBE:
 # -----------------------------------------------------------------------------------------------------------------------
-# The cube files are memory-mapped, so only the patch is read. Everything comes back in SI, as (x, y, z) arrays with
-# the bottom first:
+# Everything comes back in SI, as (x, y, z) arrays with the bottom first (so opposite from convenctional RT codes):
+
 # T [K], Pg [Pa], vz [m/s, line of sight, positive towards us], b [T], gb (inclination to the line of sight) and cb
 # (azimuth) [rad], and z [m], the distance along the ray.
 # For mu < 1 the cube is tilted first: every layer is shifted sideways so that each inclined ray becomes a column, and
@@ -80,23 +86,25 @@ for k in ("T", "Pg", "vz", "b", "gb", "cb"):
 
 # RADIATIVE STUFF, LINES, WAVELENGTHS ETC:
 # -----------------------------------------------------------------------------------------------------------------------
-# The line list: log gf calibrated on MURaM, ABO broadening where available (see linelists/README.md).
-# Wavelengths are set in air and converted to vacuum, which the code uses everywhere.
+# The line list: log gfs are from Ivan's ongoing work, ABO broadening where available (see linelists/README.md).
+# Wavelengths are set in air and converted to vacuum, which the code uses everywhere, nothing to worry about.
 
 lines = ad.read_linelist(os.path.join(REPO, "linelists", LINELIST))
 
 waves = ad.air_to_vac(WAVES_AIR)      # nm
 
-# The solver needs thin layers: on the native MURaM grid (16 km here) the intensity can be off by 6 % rms. We split
-# every layer so that the steps in the radiative transfer are at most 4 km (x4 at mu = 1: 0.45 % rms, 1.3 % max).
+# Refinement of the atmosphere for the radiative transfer:
+# The solver sometimes creates artifacts: on the native MURaM grid (16 km here) the intensity can be off by 6 % rms. 
+# We refine every layer so that the steps in the radiative transfer are at most 4 km (x4 at mu = 1: 0.45 % rms, 1.3 % max).
 # Inclined rays are longer (16 km / mu between the layers), so they get more sublayers.
+
 refine = ad.auto_refine(atm["z"])
 print(f"Every layer is split into {refine} for the radiative transfer")
 
 # SYNTHESIS:
 # -----------------------------------------------------------------------------------------------------------------------
 # synth_columns takes the columns as (n_columns, nz) arrays and sends them to the device `batch` at a time.
-
+# the solver does not care about x,y
 cols = [atm[k].reshape(-1, nz) for k in ("T", "Pg", "vz", "b", "gb", "cb")]
 
 t0 = time.time()
@@ -107,7 +115,7 @@ print(f"{I.shape[0]} columns in {time.time() - t0:.0f} s")
 I = I.reshape(nx, ny, 4, waves.size)
 np.save(output, I)
 
-# QUICK LOOK:
+# Quick analysis and a figure: mean continuum, contrast, V/Ic map, mean I/Ic spectrum
 # -----------------------------------------------------------------------------------------------------------------------
 
 Ic = I[:, :, 0, 0]
