@@ -2,9 +2,9 @@
 Minimal MURaM snapshot reader: memory-mapped, returns columns in SI ready for the synthesis, for any viewing angle.
 
 Coordinates. MURaM uses x for the vertical. This reader transposes the cube to the usual notation, x and y horizontal
-and z vertical (up), the same way as muram_to_cube.py:
+and z vertical (up):
     x = MURaM y,   y = MURaM z,   z = MURaM x (vertical)
-and the same for the vector components (v_z = MURaM v_x, B_x = MURaM B_y, ...). This is a cyclic relabelling, so the
+and the same for the vector components (v_x = MURaM v_y, v_y = MURaM v_z, v_z = MURaM v_x, and likewise for B). This is a cyclic relabelling, so the
 frame stays right-handed. All arrays come back as (x, y, z) with the bottom of the box first.
 
 Files. MURaM writes float32 cubes, CGS, one file per variable, binary order (MURaM z, y, x) = (y, x, z) here, with the

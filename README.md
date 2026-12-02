@@ -55,8 +55,8 @@ atm = ad.muram.read_columns("/dat/milic/3D/3D_full_subdomain", 0, xs=slice(0, 25
 ```
 
 MURaM uses x for the vertical. The reader transposes the cube to the usual notation, **x and y horizontal and z
-vertical (up)**: x = MURaM y, y = MURaM z, z = MURaM x, and the same for the components of v and B (v_z = MURaM v_x,
-B_x = MURaM B_y, ...), as in `muram_to_cube.py`. Everything below uses this notation.
+vertical (up)**: x = MURaM y, y = MURaM z, z = MURaM x, and the same for the components of v and B
+(v_x = MURaM v_y, v_y = MURaM v_z, v_z = MURaM v_x, and likewise for B). Everything below uses this notation.
 
 MURaM writes one float32 file per variable, in CGS, with the vertical axis changing fastest. Both the
 standard files (`Header`, `eosT`, `eosP`, `result_prim_*`) and the subdomain files (`Header_Sub`, `subdomain_*`) are
