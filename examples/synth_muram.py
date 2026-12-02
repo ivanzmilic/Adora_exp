@@ -8,7 +8,9 @@ column by column (1.5D), for a chosen wavelength grid and viewing angle mu = cos
 
 It runs on a GPU if JAX sees one, otherwise on the CPU. On a shared machine, pick one free GPU before starting:
     export CUDA_VISIBLE_DEVICES=1 XLA_PYTHON_CLIENT_PREALLOCATE=false
-The output is float32 (n_y, n_z, 4, n_lambda) in kW m^-2 nm^-1 sr^-1, plus a quick-look figure <output>.png.
+The output is float32 (n_x, n_y, 4, n_lambda) in kW m^-2 nm^-1 sr^-1, plus a quick-look figure <output>.png.
+Coordinates: x and y are horizontal, z is vertical (up). The reader transposes the MURaM cube to this notation:
+x = MURaM y, y = MURaM z, z = MURaM x.
 '''
 
 import os
@@ -34,8 +36,8 @@ REPO = os.path.dirname(THIS_DIR)
 datapath, iteration = sys.argv[1], int(sys.argv[2])
 output = sys.argv[3]
 
-# Viewing angle: mu = cos(theta), theta measured from the vertical. phi is the azimuth of the direction towards the
-# observer, measured from MURaM y towards MURaM z (it only matters for mu < 1).
+# Viewing angle: mu = cos(theta), theta measured from the vertical (z). phi is the azimuth of the direction towards the
+# observer, measured from x towards y (it only matters for mu < 1).
 MU = float(sys.argv[4]) if len(sys.argv) > 4 else 1.0
 PHI = np.radians(float(sys.argv[5])) if len(sys.argv) > 5 else 0.0
 
@@ -52,23 +54,24 @@ on_gpu = jax.default_backend() == "gpu"
 step = 1 if on_gpu else 4
 batch = 128 if on_gpu else 16
 
-YS = slice(0, 256, step)          # MURaM y range of the patch
-ZS = slice(0, 256, step)          # MURaM z range of the patch
-LAYERS = slice(None)              # Vertical range. All layers for 3D_full_subdomain; for deep cubes crop to the layers
+XS = slice(0, 256, step)          # x range of the patch
+YS = slice(0, 256, step)          # y range of the patch
+ZS = slice(None)                  # Vertical (z) range. All layers for 3D_full_subdomain; for deep cubes crop to the layers
                                   # from log tau_500 ~ 2 to the top of the line formation (plage cube: slice(660, 1000))
 
 # LOADING THE MURaM CUBE:
 # -----------------------------------------------------------------------------------------------------------------------
-# The cube files are memory-mapped, so only the patch is read. Everything comes back in SI, with the bottom first:
+# The cube files are memory-mapped, so only the patch is read. Everything comes back in SI, as (x, y, z) arrays with
+# the bottom first:
 # T [K], Pg [Pa], vz [m/s, line of sight, positive towards us], b [T], gb (inclination to the line of sight) and cb
 # (azimuth) [rad], and z [m], the distance along the ray.
 # For mu < 1 the cube is tilted first: every layer is shifted sideways so that each inclined ray becomes a column, and
-# v and B are projected on the line of sight. Column (i, j) is then the ray that starts at the bottom of MURaM cell (i, j).
+# v and B are projected on the line of sight. Column (i, j) is then the ray that starts at the bottom of cell (i, j).
 
-atm = ad.muram.read_columns(datapath, iteration, YS, ZS, LAYERS, mu=MU, phi=PHI)
-ny, nzm, nz = atm["T"].shape
+atm = ad.muram.read_columns(datapath, iteration, XS, YS, ZS, mu=MU, phi=PHI)
+nx, ny, nz = atm["T"].shape
 
-print(f"Running on {jax.devices()[0].platform}: {ny} x {nzm} columns at mu = {MU}, {nz} points {atm['z'][1] / 1e3:.1f} km apart along the ray")
+print(f"Running on {jax.devices()[0].platform}: {nx} x {ny} columns at mu = {MU}, {nz} points {atm['z'][1] / 1e3:.1f} km apart along the ray")
 
 # Simple debug print of the atmosphere
 for k in ("T", "Pg", "vz", "b", "gb", "cb"):
@@ -100,8 +103,8 @@ t0 = time.time()
 I = ad.synth_columns(lines, waves, atm["z"], *cols, refine=refine, batch=batch)
 print(f"{I.shape[0]} columns in {time.time() - t0:.0f} s")
 
-# Save the result: back to the map shape (n_y, n_z, 4, n_lambda)
-I = I.reshape(ny, nzm, 4, waves.size)
+# Save the result: back to the map shape (n_x, n_y, 4, n_lambda)
+I = I.reshape(nx, ny, 4, waves.size)
 np.save(output, I)
 
 # QUICK LOOK:
@@ -115,12 +118,12 @@ w0 = np.round(waves.mean(), 1)        # reference wavelength for the plot axis
 fig, axs = plt.subplots(1, 3, figsize=(14, 4), layout="constrained")
 
 axs[0].imshow(Ic.T, origin="lower", cmap="gray")
-axs[0].set_title(f"continuum intensity, mu = {MU}")
+axs[0].set(title=f"continuum intensity, mu = {MU}", xlabel="x [cells]", ylabel="y [cells]")
 
 v = (I[:, :, 3].sum(axis=-1) / Ic).T
 m = np.abs(v).max()
 axs[1].imshow(v, origin="lower", cmap="RdBu_r", vmin=-m, vmax=m)
-axs[1].set_title("V summed over wavelength / I_c")
+axs[1].set(title="V summed over wavelength / I_c", xlabel="x [cells]")
 
 axs[2].plot((waves - w0) * 1e3, (I[:, :, 0] / Ic[..., None]).mean(axis=(0, 1)), color="k")
 axs[2].set(title="mean I / I_c", xlabel=f"vacuum wavelength - {w0} nm [pm]")

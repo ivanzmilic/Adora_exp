@@ -51,19 +51,23 @@ The lines and the wavelength grid are set at the top of the script.
 ```python
 import adora_synth as ad      # import before creating any JAX array: this switches JAX to float64
 
-atm = ad.muram.read_columns("/dat/milic/3D/3D_full_subdomain", 0, ys=slice(0, 256), zs=slice(0, 256), mu=1.0, phi=0.0)
+atm = ad.muram.read_columns("/dat/milic/3D/3D_full_subdomain", 0, xs=slice(0, 256), ys=slice(0, 256), mu=1.0, phi=0.0)
 ```
 
-MURaM writes one float32 file per variable, in CGS, with the vertical axis (MURaM x) changing fastest. Both the
+MURaM uses x for the vertical. The reader transposes the cube to the usual notation, **x and y horizontal and z
+vertical (up)**: x = MURaM y, y = MURaM z, z = MURaM x, and the same for the components of v and B (v_z = MURaM v_x,
+B_x = MURaM B_y, ...), as in `muram_to_cube.py`. Everything below uses this notation.
+
+MURaM writes one float32 file per variable, in CGS, with the vertical axis changing fastest. Both the
 standard files (`Header`, `eosT`, `eosP`, `result_prim_*`) and the subdomain files (`Header_Sub`, `subdomain_*`) are
-recognised. The files are memory-mapped, so only the requested patch is read. `ys` and `zs` select the patch in the two
-horizontal directions (a step is allowed, e.g. `slice(0, 256, 4)`), and `layers` can crop the vertical range.
+recognised. The files are memory-mapped, so only the requested patch is read. `xs` and `ys` select the patch in the two
+horizontal directions (a step is allowed, e.g. `slice(0, 256, 4)`), and `zs` can crop the vertical range.
 Only T and P_g are needed for the thermodynamics; v and B give the Doppler shifts and the Zeeman effect. The reader
-converts everything to SI (P × 0.1, v × 0.01, B_code × √(4π) × 10⁻⁴ T) and returns arrays of shape (n_y, n_z, n_layers)
+converts everything to SI (P × 0.1, v × 0.01, B_code × √(4π) × 10⁻⁴ T) and returns arrays of shape (n_x, n_y, n_z)
 with the bottom first.
 
 **2. Tilt the cube for mu < 1.** For an inclined line of sight (mu = cos θ, θ from the vertical, and azimuth φ measured
-from MURaM y towards MURaM z), every horizontal layer is shifted sideways by (height × tan θ), with linear interpolation
+from x towards y), every horizontal layer is shifted sideways by (height × tan θ), with linear interpolation
 and periodic boundaries. After the shift, each inclined ray is a column again. The velocity and the field are projected
 on the line of sight: `vz` becomes the line-of-sight velocity, `gb` the inclination of B to the line of sight, `cb`
 its azimuth, and `z` the distance along the ray (height / mu). Column (i, j) is the ray that leaves the bottom layer
@@ -151,7 +155,7 @@ found while working on the inversions:
 
 With the same physics in both codes, the two agree to 4 × 10⁻⁵ of I_c. Derivatives agree with finite differences to
 2 × 10⁻⁷. The tilted rays agree with point-by-point ray tracing on the same rays to 5 × 10⁻⁴ in the mean intensity,
-and the projected v and B agree with the MURaM components to rounding error.
+and the projected v and B agree with the Cartesian components to rounding error.
 
 ## Files
 
