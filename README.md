@@ -5,7 +5,8 @@ Differentiable radiative transfer in JAX. This branch contains:
 * **`adora_synth/`**: LTE synthesis of polarized line profiles (Stokes I, Q, U, V) for MURaM cubes or any 1D model,
   column by column (1.5D), at any viewing angle, on a GPU or a CPU. Everything is differentiable.
   This README is mostly about it.
-* **`examples/`**: two demos, `synth_falc.py` (1D model, the first thing to run) and `synth_muram.py` (MURaM cube).
+* **`examples/`**: two demos, `synth_falc.py` (1D model, the first thing to run) and `synth_muram.py` (MURaM cube),
+  plus `synth_muram_pool.py`, the MURaM demo on all cores of a CPU machine.
 * **`linelists/`**: calibrated line lists (Fe I 630 nm pair; Fe I / Cr I at 525 nm).
 * **`eos_mlp/`**: the neural-network equation of state (how it was trained and validated) and **`formal_solvers/`**:
   the first-order (linear) short-characteristics solvers (and their validation). `adora_synth` uses both.
@@ -41,6 +42,17 @@ Both demos run unchanged on a GPU or a CPU. On a GPU `synth_muram.py` computes a
 mu = 1, 2 min at mu = 0.5). On a CPU it takes every 4th column of the same patch (64 × 64: 4 min at mu = 1, 8 min
 at mu = 0.5).
 The lines and the wavelength grid are set at the top of the script.
+
+**Many CPU cores, no GPU** (`adora-cpu` environment, Linux):
+
+```
+python synth_muram_pool.py /dat/milic/3D/3D_full_subdomain 0 stokes.npy     # the full 256 x 256 patch on all free cores
+```
+
+One JAX process keeps only ~10 CPU cores busy, whatever the machine. `synth_muram_pool.py` instead starts one worker
+process per free physical core, so it uses the whole node: the 256 × 256 patch takes ~3.5 min on 2 × 64 cores
+(AMD EPYC 7742), against ~1 min on one H100. It checks which cores are busy and only uses the free ones (`--workers N`
+sets the number). Output and figure are the same as from `synth_muram.py`.
 
 ## How the synthesis of a MURaM cube works
 
