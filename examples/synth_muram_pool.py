@@ -3,16 +3,22 @@ Process-pool version of synth_muram.py: the same synthesis, spread over all free
 Python's own multiprocessing. Nothing besides the CPU environment is needed (no MPI, no GPU).
 
 Usage:
-    python synth_muram_pool.py <snapshot folder> <iteration> <output.npy> [mu] [phi in degrees] [--workers N]
+    python synth_muram_pool.py <snapshot folder> <iteration> <output.npy> [mu] [phi in degrees] [--workers N] [--refine N]
     e.g. python synth_muram_pool.py /dat/milic/3D/3D_full_subdomain 0 stokes.npy
          python synth_muram_pool.py /dat/milic/3D/3D_full_subdomain 0 stokes_mu05.npy 0.5
          python synth_muram_pool.py /dat/milic/3D/3D_full_subdomain 0 stokes.npy --workers 32
+         python synth_muram_pool.py /dat/milic/3D/3D_full_subdomain 0 stokes_native.npy --refine 1
 
 How it works. The main process reads the cube and hands out small groups of columns (GRAIN) to the workers. Every
 worker runs on one physical core of its own and computes its columns with JAX on that core. By default the script
 first looks at how busy every core is (for 1 s) and starts one worker on each free physical core, so on a shared
 machine it does not land on cores that other jobs are using. --workers N sets the number of workers instead (they
 still go to the least busy cores).
+
+--refine N splits every MURaM layer into N sub-layers for the radiative transfer. By default the script picks the
+smallest N that makes every sub-layer along the ray at most 4 km thick (ad.auto_refine; for 16 km cells N = 4 at mu = 1
+and 8 at mu = 0.5). The cost grows roughly in proportion to N. --refine 1 (the native grid) is fine for quick looks,
+but the formal solver is not converged on 16-20 km cells in the cores of strong lines.
 
 Why not one JAX process on all cores? On a CPU, JAX/XLA only parallelises inside each operation, and the synthesis is a
 long chain of small operations (the formal solver steps through ~480 layers), so one process keeps only ~10 cores busy
@@ -170,6 +176,8 @@ if __name__ == "__main__":
     parser.add_argument("mu", type=float, nargs="?", default=1.0)
     parser.add_argument("phi", type=float, nargs="?", default=0.0, help="azimuth in degrees")
     parser.add_argument("--workers", type=int, default=None, help="number of workers (default: one per free core)")
+    parser.add_argument("--refine", type=int, default=None,
+                        help="sub-layers per MURaM layer (default: automatic, sub-layers of at most 4 km along the ray)")
     args = parser.parse_args()
 
     t_start = time.time()
@@ -180,7 +188,9 @@ if __name__ == "__main__":
     atm = ad.muram.read_columns(args.datapath, args.iteration, XS, YS, ZS, mu=args.mu, phi=np.radians(args.phi))
     nx, ny, nz = atm["T"].shape
     z = atm["z"]
-    refine = ad.auto_refine(z)
+    refine = args.refine if args.refine is not None else ad.auto_refine(z)
+    if refine < 1:
+        parser.error("--refine must be at least 1")
     waves = ad.air_to_vac(WAVES_AIR)
     ad.read_linelist(os.path.join(REPO, "linelists", LINELIST), verbose=True)
 
